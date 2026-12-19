@@ -1,31 +1,23 @@
 package local.ctsgesture;
 
-import android.content.ContentResolver;
-import android.content.Context;
-import android.database.ContentObserver;
-import android.os.Binder;
-import android.os.Handler;
-import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.SystemClock;
-import android.provider.Settings;
+import android.util.Log;
 import java.nio.charset.StandardCharsets;
 
 public final class GestureWorker extends IGestureWorker.Stub {
+    private static final String TAG = "CTSGestureWorker";
     private static final String RUNNING = "any_screen_running";
     private static final String ENABLED = "any_screen_enabled";
-    private final Context context;
     private volatile boolean active;
-    private volatile String state = "중지";
-    private ContentResolver resolver;
-    private HandlerThread thread;
-    private ContentObserver observer;
+    private volatile String state = "대기";
     private int previous;
     private IBinder owner;
     private final IBinder.DeathRecipient ownerDeath = this::destroy;
 
-    // Shizuku API 13 uses the Context constructor in its shell process.
-    public GestureWorker(Context context) { this.context = context; }
+    // The privileged process only needs to execute the three verified shell commands.
+    // Do not request or depend on a package Context in the Shizuku process.
+    public GestureWorker() { Log.i(TAG, "Worker created"); }
 
     private static String command(String... args) throws Exception {
         Process p = new ProcessBuilder(args).redirectErrorStream(true).start();
@@ -37,110 +29,76 @@ public final class GestureWorker extends IGestureWorker.Stub {
             return output;
         } finally { p.destroy(); }
     }
-
     private static int get(String key) throws Exception {
         return Integer.parseInt(command("settings", "get", "system", key));
     }
-
     private static void put(String key, int value) throws Exception {
         command("settings", "put", "system", key, String.valueOf(value));
     }
-
     @Override public synchronized String start(IBinder owner) {
         if (active) return state;
-        long token = Binder.clearCallingIdentity();
         try {
-            if (context == null) throw new IllegalStateException("Shizuku 13 이상 필요");
             if (get(ENABLED) != 1) throw new IllegalStateException("한 손 조작 모드를 켜세요.");
             previous = get(RUNNING);
-            // A shell-package context keeps provider attribution consistent with shell UID.
-            resolver = context.createPackageContext("com.android.shell", 0).getContentResolver();
-            thread = new HandlerThread("cts-gesture-observer");
-            thread.start();
-            Handler handler = new Handler(thread.getLooper());
-            observer = new ContentObserver(handler) {
-                @Override public void onChange(boolean selfChange) { changed(); }
-            };
             this.owner = owner;
             owner.linkToDeath(ownerDeath, 0);
             active = true;
-            resolver.registerContentObserver(Settings.System.getUriFor(RUNNING), false, observer);
-            state = "감시 중 · 하단 중앙에서 아래로 밀기";
-            return state;
+            state = "감시 중 · 초기 상태 " + previous;
+            Log.i(TAG, state);
         } catch (Exception e) {
             stop();
-            state = "시작 실패: " + e.getMessage();
-            return state;
-        } finally { Binder.restoreCallingIdentity(token); }
+            state = "시작 실패: " + e;
+            Log.e(TAG, state, e);
+        }
+        return state;
     }
-
-    private void changed() {
+    @Override public synchronized void check() {
         if (!active) return;
         try {
             int current = get(RUNNING);
             boolean rising = previous == 0 && current == 1;
             previous = current;
-            if (rising && active && get(ENABLED) == 1) trigger();
+            if (rising && get(ENABLED) == 1) trigger();
         } catch (Exception e) {
-            state = "감지 오류: " + e.getMessage();
+            state = "감시 오류: " + e;
+            Log.e(TAG, state, e);
         }
     }
-
     private void trigger() throws Exception {
         state = "화면 복원 중";
+        Log.i(TAG, state);
         boolean restored = false;
-        // Do not leave the user's original enabled setting turned off.
         try {
             put(ENABLED, 0);
-            long deadline = SystemClock.uptimeMillis() + 1300;
+            long deadline = SystemClock.uptimeMillis() + 1800;
             do {
-                SystemClock.sleep(120);
-                if (get(RUNNING) == 0) {
-                    restored = true;
-                    break;
-                }
+                SystemClock.sleep(140);
+                if (get(RUNNING) == 0) { restored = true; break; }
             } while (SystemClock.uptimeMillis() < deadline);
-            // Allow the system to finish its transition before enabling again.
-            SystemClock.sleep(180);
-        } finally {
-            put(ENABLED, 1);
-        }
+            SystemClock.sleep(220);
+        } finally { put(ENABLED, 1); }
         previous = get(RUNNING);
         if (!active) return;
         if (!restored || previous != 0) {
             state = "복원 확인 실패 · 화면을 직접 복원하세요.";
             return;
         }
-        SystemClock.sleep(150);
+        SystemClock.sleep(180);
         if (!active) return;
         command("am", "start", "-n", "local.ctsmini/.MainActivity");
         state = "감시 중 · CTS Mini 실행 완료";
+        Log.i(TAG, state);
     }
-
     @Override public String status() { return state; }
-
-    @Override public synchronized void stop() {
+    @Override public void stop() {
         active = false;
-        if (resolver != null && observer != null) {
-            try { resolver.unregisterContentObserver(observer); } catch (Exception ignored) {}
+        synchronized (this) {
+            if (owner != null) {
+                try { owner.unlinkToDeath(ownerDeath, 0); } catch (Exception ignored) {}
+                owner = null;
+            }
+            state = "중지";
         }
-        observer = null;
-        resolver = null;
-        if (owner != null) {
-            try { owner.unlinkToDeath(ownerDeath, 0); } catch (Exception ignored) {}
-            owner = null;
-        }
-        if (thread != null) {
-            thread.quitSafely();
-            try { if (Thread.currentThread() != thread) thread.join(3500); }
-            catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-            thread = null;
-        }
-        state = "중지";
     }
-
-    @Override public void destroy() {
-        stop();
-        System.exit(0);
-    }
+    @Override public void destroy() { stop(); System.exit(0); }
 }

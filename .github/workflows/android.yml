@@ -28,11 +28,11 @@ jobs:
         run: |
           gradle :gesture:assembleDebug :gesture:lintDebug --stacktrace
           mkdir -p verified-output
-          cp gesture/build/outputs/apk/debug/gesture-debug.apk verified-output/CTS-Gesture-v0.1.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose verified-output/CTS-Gesture-v0.1.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions verified-output/CTS-Gesture-v0.1.apk
+          cp gesture/build/outputs/apk/debug/gesture-debug.apk verified-output/CTS-Gesture-v0.2.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose verified-output/CTS-Gesture-v0.2.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions verified-output/CTS-Gesture-v0.2.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: CTS-Gesture-v0.1
-          path: verified-output/CTS-Gesture-v0.1.apk
+          name: CTS-Gesture-v0.2
+          path: verified-output/CTS-Gesture-v0.2.apk
           if-no-files-found: error

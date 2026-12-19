@@ -10,6 +10,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.WindowInsets;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import rikka.shizuku.Shizuku;
@@ -19,10 +20,11 @@ public final class MainActivity extends Activity {
     private TextView status;
     private Button start;
     private Button stop;
+    private CheckBox compat;
     private final Shizuku.OnRequestPermissionResultListener permission = (code, result) -> {
         if (code == 1) {
             if (result == PackageManager.PERMISSION_GRANTED) startMonitor();
-            else status.setText("Shizuku 권한이 거부됐습니다.");
+            else MonitorService.lastStatus = "Shizuku 권한이 거부됐습니다.";
         }
     };
     private final Runnable refresh = new Runnable() {
@@ -32,6 +34,7 @@ public final class MainActivity extends Activity {
             status.setText(info);
             start.setEnabled(service == null);
             stop.setEnabled(service != null);
+            compat.setEnabled(service == null);
             handler.postDelayed(this, 700);
         }
     };
@@ -47,7 +50,7 @@ public final class MainActivity extends Activity {
             return insets;
         });
         TextView heading = new TextView(this);
-        heading.setText("CTS Gesture"); heading.setTextSize(26);
+        heading.setText("CTS Gesture 0.2"); heading.setTextSize(26);
         layout.addView(heading);
         TextView description = new TextView(this);
         description.setText("하단 중앙을 아래로 밀면 CTS Mini를 실행합니다.\n한 손 조작 모드와 Shizuku를 켜 두세요.\nCTS Mini가 별도로 설치되어 있어야 합니다.");
@@ -56,6 +59,9 @@ public final class MainActivity extends Activity {
         status = new TextView(this); status.setTextSize(17);
         status.setPadding(0, pad, 0, pad);
         layout.addView(status);
+        compat = new CheckBox(this);
+        compat.setText("호환 감시 (화면 켜짐 중 0.5초마다 확인)");
+        layout.addView(compat);
         start = new Button(this); start.setText("감시 시작");
         start.setOnClickListener(v -> requestStart());
         layout.addView(start);
@@ -84,7 +90,7 @@ public final class MainActivity extends Activity {
     }
     private void startMonitor() {
         try {
-            startForegroundService(new Intent(this, MonitorService.class));
+            startForegroundService(new Intent(this, MonitorService.class).putExtra("compat", compat.isChecked()));
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
         } catch (Exception e) { MonitorService.lastStatus = "시작 실패: " + e.getMessage(); }
