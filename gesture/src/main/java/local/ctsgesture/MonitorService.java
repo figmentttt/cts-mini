@@ -85,7 +85,9 @@ public final class MonitorService extends Service {
             IGestureWorker remote = IGestureWorker.Stub.asInterface(binder);
             try {
                 lastStatus = "터치 장치 확인 중";
-                String result = remote.start(owner);
+                String encoded = getSharedPreferences("gesture", MODE_PRIVATE).getString("template", null);
+                int sens = getSharedPreferences("gesture", MODE_PRIVATE).getInt("sensitivity", 1);
+                String result = remote.start(owner, encoded, sens);
                 if (!result.startsWith("감시 준비 완료")) { fail(result, null); return; }
                 worker = remote;
                 lastStatus = result;
@@ -128,7 +130,7 @@ public final class MonitorService extends Service {
                 new Intent(this, MonitorService.class).setAction(STOP),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification notification = new Notification.Builder(this, CHANNEL)
-                .setContentTitle("CTS Gesture").setContentText("하단 중앙 스와이프 직접 감시")
+                .setContentTitle("CTS Gesture").setContentText("등록 제스처 감시")
                 .setSmallIcon(android.R.drawable.ic_menu_search).setOngoing(true).setContentIntent(open)
                 .addAction(new Notification.Action.Builder(null, "중지", stop).build()).build();
         startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
@@ -136,7 +138,7 @@ public final class MonitorService extends Service {
             try {
                 lastStatus = "Shizuku 사용자 서비스 연결 중";
                 args = new Shizuku.UserServiceArgs(new ComponentName(this, GestureWorker.class))
-                        .processNameSuffix("gesture").daemon(false).version(3);
+                        .processNameSuffix("gesture").daemon(false).version(4);
                 Shizuku.addBinderDeadListener(dead);
                 bound = true;
                 handler.postDelayed(timeout, 10000);

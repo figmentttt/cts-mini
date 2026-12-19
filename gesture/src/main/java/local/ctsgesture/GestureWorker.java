@@ -18,6 +18,8 @@ public final class GestureWorker extends IGestureWorker.Stub {
     private volatile Session session;
     private String device;
     private int maxX, maxY;
+    private GestureTemplate tpl;
+    private int sens;
     private long lastLaunch = -10000;
     private int launches;
     public GestureWorker() {}
@@ -32,10 +34,6 @@ public final class GestureWorker extends IGestureWorker.Stub {
             return output;
         } finally { p.destroy(); }
     }
-    private static int getEnabled() throws Exception {
-        return Integer.parseInt(command("settings", "get", "system", "any_screen_enabled"));
-    }
-
     private void findDevice() throws Exception {
         String listing = command("getevent", "-pl");
         String path = null;
@@ -62,10 +60,11 @@ public final class GestureWorker extends IGestureWorker.Stub {
             throw new IllegalStateException("sec_touchscreen 장치 또는 좌표 범위를 찾지 못했습니다.");
         device = path; maxX = mx; maxY = my;
     }
-    @Override public synchronized String start(IBinder owner) {
+    @Override public synchronized String start(IBinder owner, String encoded, int sens) {
         if (active) return state;
         try {
-            if (getEnabled() != 0) throw new IllegalStateException("삼성 한 손 조작 모드를 먼저 끄세요.");
+            tpl = GestureTemplate.decode(encoded);
+            this.sens = Math.max(0, Math.min(2, sens));
             findDevice();
             this.owner = owner;
             owner.linkToDeath(ownerDeath, 0);
@@ -87,7 +86,7 @@ public final class GestureWorker extends IGestureWorker.Stub {
         } else if (session == null) {
             Session next = new Session();
             session = next;
-            state = "감시 중 · 하단 중앙 아래로 밀기";
+            state = "감시 중 · 등록된 제스처 대기";
             new Thread(() -> read(next), "cts-direct-touch").start();
         }
     }
@@ -110,7 +109,7 @@ public final class GestureWorker extends IGestureWorker.Stub {
             Process p = new ProcessBuilder("getevent", "-lt", device).redirectErrorStream(true).start();
             s.process = p;
             if (!alive(s)) { p.destroy(); return; }
-            SwipeDetector detector = new SwipeDetector(maxX, maxY, () -> launch(s));
+            SwipeDetector detector = new SwipeDetector(maxX, maxY, tpl, sens, () -> launch(s));
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                     p.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
@@ -137,10 +136,6 @@ public final class GestureWorker extends IGestureWorker.Stub {
         if (now - lastLaunch < 1000) return;
         lastLaunch = now;
         try {
-            if (getEnabled() != 0) {
-                state = "삼성 한 손 조작 모드가 켜져 있습니다. 끈 뒤 다시 감시하세요.";
-                return;
-            }
             if (!alive(s)) return;
             command("am", "start", "-n", "local.ctsmini/.MainActivity");
             state = "감시 중 · CTS 실행 " + (++launches) + "회";

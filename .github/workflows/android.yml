@@ -27,17 +27,17 @@ jobs:
       - name: Check direct gesture recognizer
         run: |
           mkdir -p /tmp/gesture-test
-          javac -d /tmp/gesture-test gesture/src/main/java/local/ctsgesture/SwipeDetector.java gesture/tests/SwipeDetectorTest.java
+          javac -d /tmp/gesture-test gesture/src/main/java/local/ctsgesture/GestureTemplate.java gesture/src/main/java/local/ctsgesture/SwipeDetector.java gesture/tests/SwipeDetectorTest.java
           java -cp /tmp/gesture-test local.ctsgesture.SwipeDetectorTest
       - name: Build and check
         run: |
           gradle :gesture:assembleDebug :gesture:lintDebug --stacktrace
           mkdir -p verified-output
-          cp gesture/build/outputs/apk/debug/gesture-debug.apk verified-output/CTS-Gesture-v0.3.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose verified-output/CTS-Gesture-v0.3.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions verified-output/CTS-Gesture-v0.3.apk
+          cp gesture/build/outputs/apk/debug/gesture-debug.apk verified-output/CTS-Gesture-v0.4.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose verified-output/CTS-Gesture-v0.4.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions verified-output/CTS-Gesture-v0.4.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: CTS-Gesture-v0.3
-          path: verified-output/CTS-Gesture-v0.3.apk
+          name: CTS-Gesture-v0.4
+          path: verified-output/CTS-Gesture-v0.4.apk
           if-no-files-found: error
