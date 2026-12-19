@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "CTS-Mini"
-include(":app")
+include(":app", ":gesture")

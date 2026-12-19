@@ -1,8 +1,8 @@
-name: Android APK
+name: CTS Gesture APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [gesture-v1]
 permissions:
   contents: read
 jobs:
@@ -21,23 +21,18 @@ jobs:
         with:
           gradle-version: '8.13'
           cache-disabled: true
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
-      - name: Check Android SDK
+      - name: Build and check
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
-          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
-      - name: Build and verify APK
-        run: python3 build_verify.py
-      - name: Upload verified APK and report
-        uses: actions/upload-artifact@v4
+          gradle :gesture:assembleDebug :gesture:lintDebug --stacktrace
+          mkdir -p verified-output
+          cp gesture/build/outputs/apk/debug/gesture-debug.apk verified-output/CTS-Gesture-v0.1.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose verified-output/CTS-Gesture-v0.1.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions verified-output/CTS-Gesture-v0.1.apk
+      - uses: actions/upload-artifact@v4
         with:
-          name: CTS-Mini-0.2-test
-          path: |
-            verified-output/CTS-Mini-0.2-test.apk
-            verified-output/verification.txt
+          name: CTS-Gesture-v0.1
+          path: verified-output/CTS-Gesture-v0.1.apk
           if-no-files-found: error
-          retention-days: 14
